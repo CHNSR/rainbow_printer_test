@@ -12,6 +12,8 @@ class PrintterPage extends StatefulWidget {
 }
 
 class _PrintterPageState extends State<PrintterPage> {
+  final TextEditingController nameController = TextEditingController();
+  final TextEditingController priceController = TextEditingController();
   final _flutterTMPT = FlutterThermalPrinter.instance;
   List<Printer> printer = [];
   StreamSubscription<List<Printer>>? _devicesStreamSubscription;
@@ -65,9 +67,84 @@ class _PrintterPageState extends State<PrintterPage> {
           children: [
             Text("Test Printer", style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 12),
+            TextFormField(
+              controller: nameController,
+              decoration: InputDecoration(labelText: "ชื่อสินค้า"),
+            ),
+
+            SizedBox(height: 12),
+
+            TextFormField(
+              controller: priceController,
+              decoration: InputDecoration(labelText: "ราคา"),
+              keyboardType: TextInputType.number,
+            ),
+            const SizedBox(height: 12),
+
+            Divider(),
+            SizedBox(height: 22),
+            ElevatedButton(
+              onPressed: () async {
+                final service = FlutterThermalPrinterNetwork(
+                  "192.168.2.106", // 🔁 ใส่ IP ของคุณ
+                  port: 9100,
+                );
+
+                await service.connect();
+
+                final bytes = await generateReceipt();
+
+                await service.printTicket(bytes);
+
+                await service.disconnect();
+              },
+              child: Text("Print"),
+            ),
           ],
         ),
       ),
     );
+  }
+
+  Future<List<int>> generateReceipt() async {
+    final profile = await CapabilityProfile.load();
+    final generator = Generator(PaperSize.mm80, profile);
+
+    List<int> bytes = [];
+
+    final name = nameController.text;
+    final price = priceController.text;
+
+    bytes += generator.text(
+      'RECEIPT',
+      styles: const PosStyles(
+        align: PosAlign.center,
+        bold: true,
+        height: PosTextSize.size2,
+        width: PosTextSize.size2,
+      ),
+    );
+
+    bytes += generator.hr();
+
+    bytes += generator.row([
+      PosColumn(text: name, width: 6),
+      PosColumn(
+        text: price,
+        width: 6,
+        styles: const PosStyles(align: PosAlign.right),
+      ),
+    ]);
+
+    bytes += generator.hr();
+
+    bytes += generator.text(
+      'Thank you!',
+      styles: const PosStyles(align: PosAlign.center),
+    );
+
+    bytes += generator.cut();
+
+    return bytes;
   }
 }
